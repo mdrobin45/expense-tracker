@@ -7,3 +7,5 @@ build/
 *.iml
 .idea/
 .vscode/
+.env
+google-services.json
