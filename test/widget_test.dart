@@ -1,4 +1,5 @@
 import 'package:expense_tracker/app_state.dart';
+import 'package:expense_tracker/cloud_backup.dart';
 import 'package:expense_tracker/format.dart';
 import 'package:expense_tracker/models.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -47,7 +48,7 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       state = AppState(prefs: await SharedPreferences.getInstance());
       await state.load();
-      state.signIn(name: 'Garcia Alvarez', email: 'g@example.com', sampleData: false);
+      state.signIn(name: 'Garcia Alvarez', email: 'g@example.com');
     });
 
     test('totals expenses by month and category', () {
@@ -79,5 +80,159 @@ void main() {
       expect(state.profile, isNull);
       expect(state.expenses, isEmpty);
     });
+
+    test('starts with no data', () {
+      expect(state.expenses, isEmpty);
+      expect(state.incomes, isEmpty);
+      expect(state.monthlyBudget, 0);
+    });
+
+    test('recent transactions mix income and expenses', () {
+      final now = DateTime.now();
+      state.addExpense(Expense(
+          id: 'e', title: 'Lunch', amountCents: 1875, categoryId: 'food',
+          date: now.subtract(const Duration(hours: 2))));
+      state.addIncome(Income(
+          id: 'i', title: 'Salary', amountCents: 300000, typeId: 'salary',
+          date: now.subtract(const Duration(hours: 1))));
+      final recent = state.recentTransactions();
+      expect(recent.map((t) => t.title), ['Salary', 'Lunch']);
+      expect(recent.first.isIncome, isTrue);
+    });
   });
+
+  group('automatic backup', () {
+    late FakeCloud cloud;
+    late AppState state;
+
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      cloud = FakeCloud();
+      state = AppState(prefs: await SharedPreferences.getInstance(), cloud: cloud);
+      await state.load();
+      state.signIn(name: 'Garcia Alvarez', email: 'g@example.com');
+    });
+
+    Expense lunch() => Expense(
+        id: 'x', title: 'Lunch', amountCents: 1875, categoryId: 'food', date: DateTime.now());
+
+    test('does nothing until an account is connected', () {
+      state.addExpense(lunch());
+      expect(cloud.expenses, isEmpty);
+      expect(state.backupConnected, isFalse);
+    });
+
+    test('connecting backs up existing data and every later change', () async {
+      state.addExpense(lunch());
+      expect(await state.connectBackup(), isTrue);
+      expect(state.backupEmail, 'me@gmail.com');
+      expect(cloud.expenses.keys.toList(), ['x']);
+
+      state.updateExpense(lunch().copyWith(amountCents: 2000));
+      expect(cloud.expenses['x']!['amount'], 2000);
+
+      state.deleteExpense('x');
+      expect(cloud.expenses, isEmpty);
+
+      state.setCurrency('BDT');
+      expect(cloud.settings['currency'], 'BDT');
+    });
+
+    test('turning automatic backup off stops syncing', () async {
+      await state.connectBackup();
+      state.setAutoBackup(false);
+      state.addExpense(lunch());
+      expect(cloud.expenses, isEmpty);
+    });
+
+    test('connecting restores records from the cloud', () async {
+      cloud.expenses['old'] = Expense(
+              id: 'old', title: 'Rent', amountCents: 90000, categoryId: 'bills',
+              date: DateTime(2026, 1, 1))
+          .toJson();
+      await state.connectBackup();
+      expect(state.expenses.map((e) => e.id), contains('old'));
+    });
+
+    test('cancelling the account picker changes nothing', () async {
+      cloud.cancel = true;
+      expect(await state.connectBackup(), isFalse);
+      expect(state.backupConnected, isFalse);
+    });
+  });
+}
+
+/// In-memory stand-in for Firebase. Writes complete straight away.
+class FakeCloud implements CloudBackup {
+  bool cancel = false;
+  CloudAccount? _account;
+  Map<String, dynamic> settings = {};
+  final expenses = <String, Map<String, dynamic>>{};
+  final incomes = <String, Map<String, dynamic>>{};
+
+  Map<String, Map<String, dynamic>> _col(String name) =>
+      name == 'expenses' ? expenses : incomes;
+
+  @override
+  CloudAccount? get account => _account;
+
+  @override
+  Future<CloudAccount?> connect({bool chooseAccount = false}) async {
+    if (cancel) return null;
+    return _account = const CloudAccount(uid: 'u1', email: 'me@gmail.com');
+  }
+
+  @override
+  Future<void> disconnect() async {
+    _account = null;
+  }
+
+  @override
+  Future<CloudData> fetch() async => CloudData(
+        settings: settings.isEmpty ? null : settings,
+        expenses: expenses.values.toList(),
+        incomes: incomes.values.toList(),
+      );
+
+  @override
+  Future<void> putRecord(
+      String collection, String id, Map<String, dynamic> data) async {
+    _col(collection)[id] = data;
+  }
+
+  @override
+  Future<void> deleteRecord(String collection, String id) async {
+    _col(collection).remove(id);
+  }
+
+  @override
+  Future<void> putSettings(Map<String, dynamic> s) async {
+    settings.addAll(s);
+  }
+
+  @override
+  Future<void> replaceAll({
+    required Map<String, dynamic> settings,
+    required Map<String, Map<String, dynamic>> expenses,
+    required Map<String, Map<String, dynamic>> incomes,
+  }) async {
+    this.settings = Map.of(settings);
+    this.expenses
+      ..clear()
+      ..addAll(expenses);
+    this.incomes
+      ..clear()
+      ..addAll(incomes);
+  }
+
+  @override
+  Future<void> uploadSnapshot(String json) async {}
+
+  @override
+  Future<void> deleteEverything() async {
+    settings = {};
+    expenses.clear();
+    incomes.clear();
+    _account = null;
+  }
 }

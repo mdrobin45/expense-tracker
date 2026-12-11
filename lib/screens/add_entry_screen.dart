@@ -239,11 +239,6 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
         ? categoryById(_categoryId)
         : incomeTypeById(_incomeTypeId);
 
-    final month = monthStart(_date);
-    final budget = state.monthlyBudget;
-    final usedPct =
-        budget > 0 ? (state.spentIn(month) / budget * 100).round() : 0;
-
     return Scaffold(
       body: SafeArea(
         child: Column(
@@ -264,19 +259,10 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
             ),
             if (!_editing)
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
                 child: _Segmented(
                   isExpense: _isExpense,
                   onChanged: (kind) => setState(() => _kind = kind),
-                ),
-              ),
-            if (_isExpense && budget > 0 && !keyboardOpen)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-                child: InfoBanner(
-                  icon: Icons.pie_chart_outline,
-                  text: "You've used $usedPct% of "
-                      "${monthNames[month.month - 1]}'s budget",
                 ),
               ),
             Expanded(
@@ -292,11 +278,6 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text(
-                              _isExpense ? 'Amount' : 'Amount received',
-                              style: txt(13, color: AppColors.muted),
-                            ),
-                            const SizedBox(height: 6),
                             GestureDetector(
                               onTap: () => FocusScope.of(context).unfocus(),
                               child: FittedBox(

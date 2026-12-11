@@ -22,23 +22,6 @@ class ProfileScreen extends StatelessWidget {
     }
   }
 
-  Future<void> _changeBackupEmail(BuildContext context, AppState state) async {
-    final email = await promptText(
-      context,
-      title: 'Backup account',
-      initial: state.backupEmail ?? state.profile?.email ?? '',
-      hint: 'you@example.com',
-      keyboardType: TextInputType.emailAddress,
-    );
-    if (email == null || email.isEmpty) return;
-    if (!context.mounted) return;
-    if (!email.contains('@')) {
-      showSnack(context, 'That email address does not look right.');
-      return;
-    }
-    state.setBackupEmail(email);
-  }
-
   Future<void> _pickCurrency(BuildContext context, AppState state) async {
     final code = await showOptionsSheet<String>(
       context,
@@ -64,103 +47,22 @@ class ProfileScreen extends StatelessWidget {
           'sign back in.',
       confirmLabel: 'Sign out',
     );
-    if (ok) state.signOut();
-  }
-
-  void _openSettings(BuildContext context, AppState state) {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.white,
-      showDragHandle: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => ListenableBuilder(
-        listenable: state,
-        builder: (ctx, _) => SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Settings', style: txt(16, weight: FontWeight.w600)),
-                const SizedBox(height: 8),
-                _SettingRow(
-                  label: 'Monthly budget',
-                  value: state.monthlyBudget > 0
-                      ? state.fmt(state.monthlyBudget)
-                      : 'Off',
-                  onTap: () {
-                    Navigator.of(ctx).pop();
-                    Navigator.of(context).push(MaterialPageRoute(
-                        builder: (_) => const BudgetSetupScreen()));
-                  },
-                ),
-                const Divider(height: 1, color: AppColors.divider),
-                _SettingRow(
-                  label: 'Currency',
-                  value: '${state.currency.code} · ${state.currency.symbol}',
-                  onTap: () => _pickCurrency(ctx, state),
-                ),
-                const Divider(height: 1, color: AppColors.divider),
-                SizedBox(
-                  height: 52,
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text('Budget alerts at 80%',
-                            style: txt(14, weight: FontWeight.w600)),
-                      ),
-                      PillSwitch(
-                        value: state.alertAt80,
-                        label: 'Budget alerts',
-                        onChanged: state.setAlertAt80,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  String _lastBackupLabel(AppState state) {
-    final last = state.lastBackup;
-    if (last == null) return 'Not backed up yet';
-    final now = DateTime.now();
-    final when = isSameDay(last, now)
-        ? 'today, ${timeLabel(last)}'
-        : '${shortDate(last)}, ${timeLabel(last)}';
-    return 'Last backup $when · ${state.recordCount()} records';
+    if (ok) await state.signOut();
   }
 
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final profile = state.profile!;
-    final backupEmail = state.backupEmail ?? profile.email;
 
     return SafeArea(
       bottom: false,
-      child: ListView(
-        padding: const EdgeInsets.only(bottom: 100),
+      child: Column(
         children: [
-          PageTitle(
-            title: 'Profile',
-            trailing: SquareIconButton(
-              icon: Icons.settings_outlined,
-              tooltip: 'Settings',
-              onTap: () => _openSettings(context, state),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          const PageTitle(title: 'Profile'),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 100),
               children: [
                 AppCard(
                   radius: 22,
@@ -211,124 +113,7 @@ class ProfileScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 16),
-                AppCard(
-                  radius: 22,
-                  child: Column(
-                    children: [
-                      Row(
-                        children: [
-                          IconBadge(
-                            icon: state.cloudBackup
-                                ? Icons.cloud_done_outlined
-                                : Icons.cloud_off_outlined,
-                            fg: state.cloudBackup
-                                ? AppColors.greenText
-                                : AppColors.muted,
-                            bg: state.cloudBackup
-                                ? AppColors.greenSoft
-                                : AppColors.softButton,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text('Cloud backup',
-                                    style: txt(14, weight: FontWeight.w600)),
-                                const SizedBox(height: 2),
-                                Text(
-                                  state.cloudBackup
-                                      ? 'On · backs up daily'
-                                      : 'Off · data stays on this phone',
-                                  style: txt(12,
-                                      weight: FontWeight.w600,
-                                      color: state.cloudBackup
-                                          ? AppColors.greenText
-                                          : AppColors.muted),
-                                ),
-                              ],
-                            ),
-                          ),
-                          PillSwitch(
-                            value: state.cloudBackup,
-                            activeColor: AppColors.green,
-                            label: 'Cloud backup',
-                            onChanged: state.setCloudBackup,
-                          ),
-                        ],
-                      ),
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 14),
-                        child: Divider(height: 1, color: AppColors.divider),
-                      ),
-                      Row(
-                        children: [
-                          const IconBadge(
-                            icon: Icons.mail_outline,
-                            fg: AppColors.primary,
-                            bg: AppColors.avatarBg,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text('Backup account',
-                                    style: txt(12, color: AppColors.muted)),
-                                const SizedBox(height: 2),
-                                Text(
-                                  backupEmail.isEmpty
-                                      ? 'Not set'
-                                      : backupEmail,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: txt(14, weight: FontWeight.w600),
-                                ),
-                              ],
-                            ),
-                          ),
-                          OutlinedButton(
-                            onPressed: () =>
-                                _changeBackupEmail(context, state),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: AppColors.primary,
-                              side: const BorderSide(color: AppColors.border),
-                              minimumSize: const Size(0, 34),
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 14),
-                              textStyle: txt(12, weight: FontWeight.w600),
-                            ),
-                            child: const Text('Change'),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(_lastBackupLabel(state),
-                                style: txt(12, color: AppColors.muted)),
-                          ),
-                          TextButton(
-                            onPressed: state.cloudBackup
-                                ? () async {
-                                    await state.backUpNow();
-                                    if (context.mounted) {
-                                      showSnack(context, 'Backup complete');
-                                    }
-                                  }
-                                : null,
-                            style: TextButton.styleFrom(
-                              padding: EdgeInsets.zero,
-                              minimumSize: const Size(0, 30),
-                              textStyle: txt(12, weight: FontWeight.w600),
-                            ),
-                            child: const Text('Back up now'),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
+                const _BackupCard(),
                 const SizedBox(height: 16),
                 Text('Preferences',
                     style: txt(12,
@@ -368,22 +153,13 @@ class ProfileScreen extends StatelessWidget {
                       const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
                   child: Column(
                     children: [
-                      _SettingRow(
-                        label: 'Export expenses (CSV)',
-                        icon: Icons.download_outlined,
-                        onTap: () => copyToClipboard(
-                          context,
-                          state.exportCsv(),
-                          '${state.recordCount()} records copied to clipboard as CSV',
-                        ),
-                      ),
-                      const Divider(height: 1, color: AppColors.divider),
                       InkWell(
                         onTap: () => _signOut(context, state),
                         child: SizedBox(
                           height: 52,
                           width: double.infinity,
-                          child: Center(
+                          child: Align(
+                            alignment: Alignment.centerLeft,
                             child: Text('Sign out',
                                 style: txt(14, weight: FontWeight.w600)),
                           ),
@@ -409,19 +185,172 @@ class ProfileScreen extends StatelessWidget {
   }
 }
 
+/// "Automatic backup" switch and the Google account that backups go to.
+class _BackupCard extends StatefulWidget {
+  const _BackupCard();
+
+  @override
+  State<_BackupCard> createState() => _BackupCardState();
+}
+
+class _BackupCardState extends State<_BackupCard> {
+  bool _busy = false;
+
+  Future<void> _connect(AppState state) async {
+    final messenger = ScaffoldMessenger.of(context);
+    void say(String message) {
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(SnackBar(content: Text(message)));
+    }
+
+    if (!state.backupAvailable) {
+      say("Backup isn't set up in this version of the app yet.");
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      final connected =
+          await state.connectBackup(chooseAccount: state.backupConnected);
+      if (connected) say('Backing up to ${state.backupEmail}');
+    } catch (e) {
+      debugPrint('Could not connect backup account: $e');
+      say("Couldn't connect your Google account. Check your connection and "
+          'try again.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  String _statusLabel(AppState state) {
+    if (!state.autoBackup) return 'Off · data stays on this phone';
+    if (!state.backupConnected) return 'Add a Google account to turn it on';
+    return 'On · every change is backed up';
+  }
+
+  String _lastBackupLabel(AppState state) {
+    if (_busy) return 'Backing up…';
+    final last = state.lastBackup;
+    if (last == null) return 'Not backed up yet';
+    final now = DateTime.now();
+    final when = isSameDay(last, now)
+        ? 'today, ${timeLabel(last)}'
+        : '${shortDate(last)}, ${timeLabel(last)}';
+    return 'Last backup $when · ${state.recordCount()} records';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final connected = state.backupConnected;
+    final active = state.autoBackup && connected;
+    final email = state.backupEmail ?? '';
+
+    return AppCard(
+      radius: 22,
+      child: Column(
+        children: [
+          Row(
+            children: [
+              IconBadge(
+                icon: active
+                    ? Icons.cloud_done_outlined
+                    : Icons.cloud_off_outlined,
+                fg: active ? AppColors.greenText : AppColors.muted,
+                bg: active ? AppColors.greenSoft : AppColors.softButton,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Automatic backup',
+                        style: txt(14, weight: FontWeight.w600)),
+                    const SizedBox(height: 2),
+                    Text(
+                      _statusLabel(state),
+                      style: txt(12,
+                          weight: FontWeight.w600,
+                          color:
+                              active ? AppColors.greenText : AppColors.muted),
+                    ),
+                  ],
+                ),
+              ),
+              PillSwitch(
+                value: state.autoBackup,
+                activeColor: AppColors.green,
+                label: 'Automatic backup',
+                onChanged: state.setAutoBackup,
+              ),
+            ],
+          ),
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 14),
+            child: Divider(height: 1, color: AppColors.divider),
+          ),
+          Row(
+            children: [
+              const IconBadge(
+                icon: Icons.mail_outline,
+                fg: AppColors.primary,
+                bg: AppColors.avatarBg,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Backup account',
+                        style: txt(12, color: AppColors.muted)),
+                    const SizedBox(height: 2),
+                    Text(
+                      connected && email.isNotEmpty
+                          ? email
+                          : 'No account connected',
+                      overflow: TextOverflow.ellipsis,
+                      style: txt(14, weight: FontWeight.w600),
+                    ),
+                  ],
+                ),
+              ),
+              OutlinedButton(
+                onPressed: _busy ? null : () => _connect(state),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.primary,
+                  side: const BorderSide(color: AppColors.border),
+                  minimumSize: const Size(0, 34),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  textStyle: txt(12, weight: FontWeight.w600),
+                ),
+                child: Text(connected ? 'Change' : 'Add'),
+              ),
+            ],
+          ),
+          if (connected || _busy) ...[
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(_lastBackupLabel(state),
+                  style: txt(12, color: AppColors.muted)),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 class _SettingRow extends StatelessWidget {
   const _SettingRow({
     required this.label,
     required this.onTap,
     this.value,
-    this.icon = Icons.chevron_right,
     this.color = AppColors.ink,
   });
 
   final String label;
   final String? value;
   final VoidCallback onTap;
-  final IconData icon;
   final Color color;
 
   @override
@@ -439,7 +368,7 @@ class _SettingRow extends StatelessWidget {
             if (value != null)
               Text(value!, style: txt(13, color: AppColors.muted)),
             const SizedBox(width: 6),
-            Icon(icon,
+            Icon(Icons.chevron_right,
                 size: 18,
                 color: color == AppColors.ink ? AppColors.muted : color),
           ],
