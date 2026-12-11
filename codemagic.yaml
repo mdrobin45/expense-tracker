@@ -10,7 +10,7 @@ workflows:
          # Android keystores, with this reference name. Its SHA-1 must be registered in Firebase,
          # otherwise Google sign-in fails in the built app.
          android_signing:
-            - Expense Tracker
+            - expense_tracker_keystore
          # Not secrets: these end up inside the app anyway. Keep in sync with the local .env.
          vars:
             SUPPORT_API_URL: https://lopintech.com/api/expense-tracker/support
