@@ -1,0 +1,41 @@
+workflows:
+   expense_tracker:
+      name: Expense Tracker
+      max_build_duration: 60
+      instance_type: mac_mini_m2
+
+      environment:
+         flutter: stable
+         # Signing key uploaded in Codemagic → Team settings → Code signing identities →
+         # Android keystores, with this reference name. Its SHA-1 must be registered in Firebase,
+         # otherwise Google sign-in fails in the built app.
+         android_signing:
+            - Expense Tracker
+         # Not secrets: these end up inside the app anyway. Keep in sync with the local .env.
+         vars:
+            SUPPORT_API_URL: https://lopintech.com/api/expense-tracker/support
+            TERMS_URL: https://lopintech.com/expense-tracker/terms
+            PRIVACY_URL: https://lopintech.com/expense-tracker/privacy-policy
+
+      scripts:
+         - name: Create .env
+           script: |
+              # Same values as the local .env; compiled into the app via --dart-define-from-file.
+              cat > .env <<EOF
+              SUPPORT_API_URL=${SUPPORT_API_URL:?SUPPORT_API_URL missing}
+              TERMS_URL=${TERMS_URL:?TERMS_URL missing}
+              PRIVACY_URL=${PRIVACY_URL:?PRIVACY_URL missing}
+              EOF
+
+         - name: Get Flutter dependencies
+           script: flutter pub get
+
+         - name: Run tests
+           script: flutter test
+
+         - name: Build Android APK
+           script: flutter build apk --release --dart-define-from-file=.env
+
+      artifacts:
+         - build/app/outputs/flutter-apk/*.apk
+         - build/app/outputs/bundle/**/*.aab
