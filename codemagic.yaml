@@ -5,6 +5,8 @@ workflows:
       instance_type: mac_mini_m2
 
       environment:
+         groups:
+            - expense_tracker
          flutter: stable
          # Signing key uploaded in Codemagic → Team settings → Code signing identities →
          # Android keystores, with this reference name. Its SHA-1 must be registered in Firebase,
@@ -16,8 +18,17 @@ workflows:
             SUPPORT_API_URL: https://lopintech.com/api/expense-tracker/support
             TERMS_URL: https://lopintech.com/expense-tracker/terms
             PRIVACY_URL: https://lopintech.com/expense-tracker/privacy-policy
+            # Android package prefix → applicationId "<ANDROID_ORG>.expense_tracker".
+            # Only used when android/ is generated; can't change after publishing to Play.
+            ANDROID_ORG: com.lopintech
 
       scripts:
+         - name: Prepare Android project
+           script: |
+              # android/ isn't committed yet: generate it with this machine's Flutter,
+              # then add INTERNET permission and keystore signing (CM_KEYSTORE_* vars).
+              python3 scripts/prepare_android.py
+
          - name: Create .env
            script: |
               # Same values as the local .env; compiled into the app via --dart-define-from-file.
