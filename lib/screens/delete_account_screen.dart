@@ -15,6 +15,7 @@ class DeleteAccountScreen extends StatefulWidget {
 class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
   final _confirm = TextEditingController();
   bool _exportFirst = false;
+  bool _busy = false;
 
   @override
   void dispose() {
@@ -28,10 +29,22 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
     final state = AppScope.read(context);
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
+    setState(() => _busy = true);
     if (_exportFirst) {
       await Clipboard.setData(ClipboardData(text: state.exportCsv()));
     }
-    await state.deleteAccount();
+    try {
+      await state.deleteAccount();
+    } catch (e) {
+      debugPrint('Could not delete cloud backup: $e');
+      if (mounted) setState(() => _busy = false);
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(const SnackBar(
+        content: Text("Couldn't delete your cloud backup. The data on this "
+            "phone wasn't touched. Check your connection and try again."),
+      ));
+      return;
+    }
     navigator.popUntil((route) => route.isFirst);
     messenger.hideCurrentSnackBar();
     messenger.showSnackBar(SnackBar(
@@ -48,7 +61,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
     final items = [
       '${state.expenses.length} expenses and ${state.incomes.length} income records',
       'Budgets, categories and alerts',
-      'Your backup snapshot',
+      if (state.backupConnected) 'Your cloud backup in ${state.backupEmail}',
     ];
 
     return Scaffold(
@@ -58,7 +71,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
             const TopBar(title: 'Delete account', leading: BackButtonSquare()),
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
                 children: [
                   AppCard(
                     radius: 22,
@@ -82,7 +95,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
                         Text(
                           'Deleting your account removes everything '
                           '${email.isEmpty ? 'stored in this app' : 'tied to $email'}'
-                          ' on this phone.',
+                          '${state.backupConnected ? ' on this phone and in the cloud' : ' on this phone'}.',
                           style: txt(13, color: AppColors.muted, height: 20 / 13),
                         ),
                         const SizedBox(height: 16),
@@ -147,7 +160,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
                     label: 'Delete my account',
                     color: AppColors.red,
                     shadow: false,
-                    onPressed: _confirmed ? _delete : null,
+                    onPressed: _confirmed && !_busy ? _delete : null,
                   ),
                   const SizedBox(height: 10),
                   SizedBox(

@@ -23,107 +23,117 @@ class HomeScreen extends StatelessWidget {
     final spent = state.spentIn(month);
     final byCategory = state.spendByCategory(month);
     final top = byCategory.take(3).toList();
-    final recent = state.expenses.take(3).toList();
-    final alerts = state.alerts(now);
+    final recent = state.recentTransactions();
 
     return SafeArea(
       bottom: false,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 40),
+      child: Column(
         children: [
-          Row(
-            children: [
-              Container(
-                width: 42,
-                height: 42,
-                alignment: Alignment.center,
-                decoration: const BoxDecoration(
-                  color: AppColors.avatarBg,
-                  shape: BoxShape.circle,
-                ),
-                child: Text(profile.initials,
-                    style: txt(15,
-                        weight: FontWeight.w700, color: AppColors.primary)),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(longDate(now),
-                        style: txt(12, color: AppColors.muted)),
-                    const SizedBox(height: 2),
-                    Text('Hi, ${profile.firstName}',
-                        overflow: TextOverflow.ellipsis,
-                        style: txt(17, weight: FontWeight.w600, spacing: -0.2)),
-                  ],
-                ),
-              ),
-              SquareIconButton(
-                icon: Icons.notifications_none_rounded,
-                tooltip: 'Notifications',
-                badge: alerts.isNotEmpty,
-                onTap: () => showAlertsSheet(context, alerts),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          _SpendCard(month: month, spent: spent),
-          const SizedBox(height: 18),
-          SectionHeader(
-            title: 'Top categories',
-            action: 'See all',
-            onAction: () => HomeShell.of(context)?.goTo(2),
-          ),
-          const SizedBox(height: 10),
-          if (top.isEmpty)
-            const EmptyHint(
-              text: 'No spending yet this month.',
-              icon: Icons.pie_chart_outline,
-            )
-          else
-            Row(
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, headerBottomGap),
+            child: Row(
               children: [
-                for (var i = 0; i < 3; i++) ...[
-                  if (i > 0) const SizedBox(width: 12),
-                  Expanded(
-                    child: i < top.length
-                        ? _CategoryTile(
-                            category: top[i].key,
-                            amount: top[i].value,
-                            share: spent == 0 ? 0.0 : top[i].value / spent,
-                            month: month,
-                          )
-                        : const SizedBox.shrink(),
+                Container(
+                  width: 42,
+                  height: 42,
+                  alignment: Alignment.center,
+                  decoration: const BoxDecoration(
+                    color: AppColors.avatarBg,
+                    shape: BoxShape.circle,
                   ),
-                ],
+                  child: Text(profile.initials,
+                      style: txt(15,
+                          weight: FontWeight.w700, color: AppColors.primary)),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(longDate(now),
+                          style: txt(12, color: AppColors.muted)),
+                      const SizedBox(height: 2),
+                      Text('Hi, ${profile.firstName}',
+                          overflow: TextOverflow.ellipsis,
+                          style:
+                              txt(17, weight: FontWeight.w600, spacing: -0.2)),
+                    ],
+                  ),
+                ),
               ],
             ),
-          const SizedBox(height: 18),
-          SectionHeader(
-            title: 'Recent expenses',
-            action: 'See all',
-            onAction: () => HomeShell.of(context)?.goTo(1),
           ),
-          const SizedBox(height: 12),
-          if (recent.isEmpty)
-            const EmptyHint(text: 'No expenses yet. Tap + to add one.')
-          else
-            ListCard(
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
               children: [
-                for (final e in recent)
-                  TxRow(
-                    icon: e.category.icon,
-                    fg: e.category.fg,
-                    bg: e.category.bg,
-                    title: e.title,
-                    subtitle:
-                        '${e.category.name} · ${relativeLabel(e.date, now)}',
-                    amount: state.fmt(-e.amountCents),
-                    onTap: () => openAddEntry(context, expense: e),
+                _SpendCard(month: month, spent: spent),
+                const SizedBox(height: 18),
+                SectionHeader(
+                  title: 'Top categories',
+                  action: 'See all',
+                  onAction: () => HomeShell.of(context)?.goTo(2),
+                ),
+                const SizedBox(height: 10),
+                if (top.isEmpty)
+                  const EmptyHint(
+                    text: 'No spending yet this month.',
+                    icon: Icons.pie_chart_outline,
+                  )
+                else
+                  Row(
+                    children: [
+                      for (var i = 0; i < 3; i++) ...[
+                        if (i > 0) const SizedBox(width: 12),
+                        Expanded(
+                          child: i < top.length
+                              ? _CategoryTile(
+                                  category: top[i].key,
+                                  amount: top[i].value,
+                                  share: spent == 0 ? 0.0 : top[i].value / spent,
+                                  month: month,
+                                )
+                              : const SizedBox.shrink(),
+                        ),
+                      ],
+                    ],
+                  ),
+                const SizedBox(height: 18),
+                SectionHeader(
+                  title: 'Recent transactions',
+                  action: 'See all',
+                  onAction: () => HomeShell.of(context)?.goTo(1),
+                ),
+                const SizedBox(height: 12),
+                if (recent.isEmpty)
+                  const EmptyHint(text: 'No transactions yet. Tap + to add one.')
+                else
+                  ListCard(
+                    children: [
+                      for (final t in recent)
+                        TxRow(
+                          icon: t.category.icon,
+                          fg: t.category.fg,
+                          bg: t.category.bg,
+                          title: t.title,
+                          subtitle:
+                              '${t.category.name} · ${relativeLabel(t.date, now)}',
+                          amount: t.isIncome
+                              ? '+${state.fmt(t.amountCents)}'
+                              : state.fmt(-t.amountCents),
+                          amountColor:
+                              t.isIncome ? AppColors.greenText : AppColors.ink,
+                          onTap: () => openAddEntry(
+                            context,
+                            expense: t.expense,
+                            income: t.income,
+                          ),
+                        ),
+                    ],
                   ),
               ],
             ),
+          ),
         ],
       ),
     );
@@ -308,57 +318,3 @@ class _CategoryTile extends StatelessWidget {
   }
 }
 
-void showAlertsSheet(BuildContext context, List<String> alerts) {
-  showModalBottomSheet<void>(
-    context: context,
-    backgroundColor: Colors.white,
-    showDragHandle: true,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-    ),
-    builder: (ctx) => SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Notifications', style: txt(16, weight: FontWeight.w600)),
-            const SizedBox(height: 12),
-            if (alerts.isEmpty)
-              Row(
-                children: [
-                  const IconBadge(
-                    icon: Icons.check_circle_outline,
-                    fg: AppColors.greenText,
-                    bg: AppColors.greenSoft,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text("You're all caught up. Spending is on track.",
-                        style: txt(13)),
-                  ),
-                ],
-              )
-            else
-              for (final a in alerts)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: Row(
-                    children: [
-                      const IconBadge(
-                        icon: Icons.warning_amber_rounded,
-                        fg: AppColors.redDeep,
-                        bg: AppColors.redSoft,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(child: Text(a, style: txt(13))),
-                    ],
-                  ),
-                ),
-          ],
-        ),
-      ),
-    ),
-  );
-}

@@ -242,6 +242,21 @@ class Income {
       );
 }
 
+/// An expense or an income, for lists that show both.
+class TransactionItem {
+  const TransactionItem.expense(Expense this.expense) : income = null;
+  const TransactionItem.income(Income this.income) : expense = null;
+
+  final Expense? expense;
+  final Income? income;
+
+  bool get isIncome => income != null;
+  DateTime get date => expense?.date ?? income!.date;
+  String get title => expense?.title ?? income!.title;
+  int get amountCents => expense?.amountCents ?? income!.amountCents;
+  Category get category => expense?.category ?? income!.type;
+}
+
 class UserProfile {
   const UserProfile({required this.name, required this.email});
 
@@ -282,4 +297,5 @@ const currencies = <Currency>[
   Currency('JPY', '¥', 'Japanese Yen'),
   Currency('CAD', 'CA\$', 'Canadian Dollar'),
   Currency('AUD', 'A\$', 'Australian Dollar'),
+  Currency('BDT', '৳', 'Bangladeshi Taka'),
 ];

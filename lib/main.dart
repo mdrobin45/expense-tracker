@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'app_state.dart';
+import 'cloud_backup.dart';
 import 'screens/home_shell.dart';
 import 'screens/welcome_screen.dart';
 import 'theme.dart';
@@ -11,7 +12,8 @@ Future<void> main() async {
   SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle.dark.copyWith(
     statusBarColor: Colors.transparent,
   ));
-  final state = AppState();
+  final cloud = await FirebaseBackup.init();
+  final state = AppState(cloud: cloud);
   await state.load();
   runApp(ExpenseTrackerApp(state: state));
 }

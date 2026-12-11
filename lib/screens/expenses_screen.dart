@@ -73,7 +73,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
           ),
           if (_searching)
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
               child: TextField(
                 controller: _search,
                 autofocus: true,
@@ -86,7 +86,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
               ),
             ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+            padding: EdgeInsets.fromLTRB(20, _searching ? 12 : 0, 20, 0),
             child: AppCard(
               radius: 18,
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -145,10 +145,11 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
               ],
             ),
           ),
+          const SizedBox(height: headerBottomGap),
           Expanded(
             child: list.isEmpty
                 ? ListView(
-                    padding: const EdgeInsets.fromLTRB(20, 18, 20, 100),
+                    padding: const EdgeInsets.fromLTRB(20, 6, 20, 100),
                     children: [
                       EmptyHint(
                         text: query.isNotEmpty
@@ -158,7 +159,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                     ],
                   )
                 : ListView(
-                    padding: const EdgeInsets.fromLTRB(20, 18, 20, 100),
+                    padding: const EdgeInsets.fromLTRB(20, 6, 20, 100),
                     children: [
                       for (final entry in groups.entries) ...[
                         Row(

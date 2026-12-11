@@ -49,7 +49,7 @@ class IncomeScreen extends StatelessWidget {
             ),
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
                 children: [
                   Container(
                     padding: const EdgeInsets.all(20),

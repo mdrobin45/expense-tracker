@@ -1,32 +1,42 @@
+import 'dart:async';
 import 'dart:convert';
-import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'cloud_backup.dart';
 import 'format.dart';
 import 'models.dart';
 
-const defaultBudget = 250000; // $2,500.00
+/// No budget until the user sets one.
+const defaultBudget = 0;
+
+/// 0 means "no limit".
 const defaultLimits = <String, int>{
-  'food': 60000,
-  'shopping': 50000,
-  'transport': 35000,
-  'bills': 45000,
-  'subs': 28000,
-  'other': 0, // 0 = no limit
+  'food': 0,
+  'shopping': 0,
+  'transport': 0,
+  'bills': 0,
+  'subs': 0,
+  'other': 0,
 };
 
 /// All app data plus the calculations the screens need.
-/// Everything is saved on the device with shared_preferences.
+///
+/// Data is saved on the device with shared_preferences, so the app works
+/// offline. When a Google account is connected and automatic backup is on,
+/// every new record and change is also written to Firebase straight away.
 class AppState extends ChangeNotifier {
-  AppState({SharedPreferences? prefs}) : _prefs = prefs;
+  AppState({SharedPreferences? prefs, this.cloud}) : _prefs = prefs;
 
   static const storageKey = 'expense_tracker.state.v1';
-  static const backupKey = 'expense_tracker.backup.v1';
+
+  /// Firebase backup, or null when this build has no Firebase configuration.
+  final CloudBackup? cloud;
 
   SharedPreferences? _prefs;
   int _idCounter = 0;
+  Timer? _snapshotTimer;
 
   UserProfile? profile;
   final List<Expense> expenses = []; // newest first
@@ -34,8 +44,7 @@ class AppState extends ChangeNotifier {
   int monthlyBudget = defaultBudget;
   Map<String, int> categoryLimits = Map.of(defaultLimits);
   bool alertAt80 = true;
-  bool cloudBackup = true;
-  String? backupEmail;
+  bool autoBackup = true;
   DateTime? lastBackup;
   String currencyCode = 'USD';
 
@@ -54,32 +63,43 @@ class AppState extends ChangeNotifier {
         debugPrint('Could not read saved data: $e');
       }
     }
-    final now = DateTime.now();
-    final added = _materializeRecurring(now);
-    final backupDue = cloudBackup &&
-        profile != null &&
-        (lastBackup == null || now.difference(lastBackup!).inHours >= 24);
-    if (backupDue) {
-      await backUpNow();
-    } else if (added) {
+    final added = _materializeRecurring(DateTime.now());
+    if (added.isNotEmpty) {
       _persist();
+      for (final i in added) {
+        _push((c) => c.putRecord('incomes', i.id, i.toJson()));
+      }
     }
     notifyListeners();
   }
 
-  Map<String, dynamic> _toJson() => {
+  /// Profile, budget and preferences: what goes in the cloud settings doc.
+  Map<String, dynamic> _settingsJson() => {
         'profile': profile?.toJson(),
-        'expenses': expenses.map((e) => e.toJson()).toList(),
-        'incomes': incomes.map((e) => e.toJson()).toList(),
         'budget': monthlyBudget,
         'limits': categoryLimits,
         'alertAt80': alertAt80,
-        'cloudBackup': cloudBackup,
-        'backupEmail': backupEmail,
-        'lastBackup': lastBackup?.toIso8601String(),
         'currency': currencyCode,
         'recurringChecked': recurringCheckedThrough?.toIso8601String(),
+        'updatedAt': DateTime.now().toIso8601String(),
       };
+
+  Map<String, dynamic> _toJson() => {
+        ..._settingsJson(),
+        'expenses': expenses.map((e) => e.toJson()).toList(),
+        'incomes': incomes.map((e) => e.toJson()).toList(),
+        'autoBackup': autoBackup,
+        'lastBackup': lastBackup?.toIso8601String(),
+      };
+
+  void _applySettings(Map<String, dynamic> j) {
+    monthlyBudget = (j['budget'] as num?)?.toInt() ?? defaultBudget;
+    final limits = j['limits'] as Map<String, dynamic>?;
+    categoryLimits = Map.of(defaultLimits);
+    limits?.forEach((k, v) => categoryLimits[k] = (v as num).toInt());
+    alertAt80 = j['alertAt80'] as bool? ?? true;
+    currencyCode = j['currency'] as String? ?? 'USD';
+  }
 
   void _fromJson(Map<String, dynamic> j) {
     final p = j['profile'];
@@ -92,15 +112,10 @@ class AppState extends ChangeNotifier {
       ..clear()
       ..addAll((j['incomes'] as List? ?? [])
           .map((e) => Income.fromJson(e as Map<String, dynamic>)));
-    monthlyBudget = (j['budget'] as num?)?.toInt() ?? defaultBudget;
-    final limits = j['limits'] as Map<String, dynamic>?;
-    categoryLimits = Map.of(defaultLimits);
-    limits?.forEach((k, v) => categoryLimits[k] = (v as num).toInt());
-    alertAt80 = j['alertAt80'] as bool? ?? true;
-    cloudBackup = j['cloudBackup'] as bool? ?? true;
-    backupEmail = j['backupEmail'] as String?;
+    _applySettings(j);
+    // "cloudBackup" is the old name of the setting.
+    autoBackup = j['autoBackup'] as bool? ?? j['cloudBackup'] as bool? ?? true;
     lastBackup = DateTime.tryParse(j['lastBackup'] as String? ?? '');
-    currencyCode = j['currency'] as String? ?? 'USD';
     recurringCheckedThrough =
         DateTime.tryParse(j['recurringChecked'] as String? ?? '');
     _sort();
@@ -123,6 +138,132 @@ class AppState extends ChangeNotifier {
 
   String newId() =>
       '${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}${(_idCounter++).toRadixString(36)}';
+
+  // ----------------------------------------------------------------- backup
+
+  /// True when this build can back up to Firebase.
+  bool get backupAvailable => cloud != null;
+
+  /// Email of the connected Google account, or null.
+  String? get backupEmail => cloud?.account?.email;
+
+  bool get backupConnected => cloud?.account != null;
+
+  bool get _syncing => autoBackup && backupConnected;
+
+  /// Sends one change to the cloud straight away, if backup is on.
+  /// Firestore queues writes while offline and sends them later.
+  void _push(Future<void> Function(CloudBackup c) write) {
+    final c = cloud;
+    if (c == null || !_syncing) return;
+    write(c).then(
+      (_) => _backedUp(),
+      onError: (Object e) => debugPrint('Backup failed: $e'),
+    );
+    _scheduleSnapshot();
+  }
+
+  void _pushSettings() => _push((c) => c.putSettings(_settingsJson()));
+
+  /// Refreshes the JSON file in Cloud Storage a few seconds after the last
+  /// change, so a burst of edits uploads it once.
+  void _scheduleSnapshot() {
+    _snapshotTimer?.cancel();
+    _snapshotTimer = Timer(const Duration(seconds: 3), () {
+      final c = cloud;
+      if (c == null || !_syncing) return;
+      c.uploadSnapshot(jsonEncode(_toJson())).catchError(
+          (Object e) => debugPrint('Snapshot upload failed: $e'));
+    });
+  }
+
+  void _backedUp() {
+    lastBackup = DateTime.now();
+    _persist();
+    notifyListeners();
+  }
+
+  /// Makes the cloud match this device: used when backup is switched on or
+  /// an account is connected, so changes made while it was off are included.
+  Future<void> _fullSync() async {
+    final c = cloud;
+    if (c == null || !_syncing) return;
+    await c.replaceAll(
+      settings: _settingsJson(),
+      expenses: {for (final e in expenses) e.id: e.toJson()},
+      incomes: {for (final i in incomes) i.id: i.toJson()},
+    );
+    await c.uploadSnapshot(jsonEncode(_toJson()));
+    _backedUp();
+  }
+
+  /// Adds records from the cloud that aren't on this device. When the device
+  /// has no records yet (new phone), settings and profile come from the
+  /// cloud too.
+  Future<void> _mergeFromCloud(CloudBackup c) async {
+    final data = await c.fetch();
+    final hadLocalData = expenses.isNotEmpty || incomes.isNotEmpty;
+
+    final expenseIds = {for (final e in expenses) e.id};
+    for (final j in data.expenses) {
+      try {
+        final e = Expense.fromJson(j);
+        if (expenseIds.add(e.id)) expenses.add(e);
+      } catch (e) {
+        debugPrint('Skipped a cloud expense: $e');
+      }
+    }
+    final incomeIds = {for (final i in incomes) i.id};
+    for (final j in data.incomes) {
+      try {
+        final i = Income.fromJson(j);
+        if (incomeIds.add(i.id)) incomes.add(i);
+      } catch (e) {
+        debugPrint('Skipped a cloud income: $e');
+      }
+    }
+
+    final s = data.settings;
+    if (s != null) {
+      if (!hadLocalData) _applySettings(s);
+      final p = s['profile'];
+      if (profile == null && p is Map<String, dynamic>) {
+        profile = UserProfile.fromJson(p);
+      }
+      // Fill in recurring income for the months since the cloud last did.
+      final cloudChecked =
+          DateTime.tryParse(s['recurringChecked'] as String? ?? '');
+      final localChecked = recurringCheckedThrough;
+      if (cloudChecked != null &&
+          (localChecked == null || cloudChecked.isBefore(localChecked))) {
+        recurringCheckedThrough = cloudChecked;
+      }
+    }
+    _materializeRecurring(DateTime.now());
+  }
+
+  /// Opens the Google account picker and connects that account for backup.
+  /// Restores any backed-up records, then backs up this device's data.
+  /// Returns false if the user cancelled.
+  Future<bool> connectBackup({bool chooseAccount = false}) async {
+    final c = cloud;
+    if (c == null) throw StateError('Backup is not set up in this build.');
+    final account = await c.connect(chooseAccount: chooseAccount);
+    if (account == null) return false;
+    await _mergeFromCloud(c);
+    _changed();
+    await _fullSync();
+    notifyListeners();
+    return true;
+  }
+
+  void setAutoBackup(bool value) {
+    autoBackup = value;
+    _changed();
+    if (value) {
+      _fullSync().catchError((Object e) => debugPrint('Backup failed: $e'));
+    }
+  }
 
   // ------------------------------------------------------------- formatting
 
@@ -152,6 +293,15 @@ class AppState extends ChangeNotifier {
   int incomeIn(DateTime month) =>
       incomesIn(month).fold(0, (sum, i) => sum + i.amountCents);
 
+  /// Expenses and incomes together, newest first.
+  List<TransactionItem> recentTransactions([int count = 5]) {
+    final all = <TransactionItem>[
+      for (final e in expenses) TransactionItem.expense(e),
+      for (final i in incomes) TransactionItem.income(i),
+    ]..sort((a, b) => b.date.compareTo(a.date));
+    return all.take(count).toList();
+  }
+
   /// Categories with spending this month, largest first.
   List<MapEntry<Category, int>> spendByCategory(DateTime month) {
     final totals = <String, int>{};
@@ -176,33 +326,6 @@ class AppState extends ChangeNotifier {
 
   int get allocatedLimits =>
       categoryLimits.values.fold(0, (sum, v) => sum + (v > 0 ? v : 0));
-
-  /// Budget warnings shown in the notifications sheet.
-  List<String> alerts(DateTime now) {
-    final month = monthStart(now);
-    final monthName = monthNames[now.month - 1];
-    final out = <String>[];
-    final spent = spentIn(month);
-    if (monthlyBudget > 0) {
-      final pct = spent / monthlyBudget;
-      if (pct >= 1) {
-        out.add("You're ${fmt(spent - monthlyBudget)} over $monthName's budget.");
-      } else if (alertAt80 && pct >= 0.8) {
-        out.add("You've used ${(pct * 100).round()}% of $monthName's budget.");
-      }
-    }
-    for (final c in categories) {
-      final limit = categoryLimits[c.id] ?? 0;
-      if (limit <= 0) continue;
-      final pct = spentIn(month, categoryId: c.id) / limit;
-      if (pct >= 1) {
-        out.add('${c.name} is over its ${fmt(limit, showCents: false)} limit.');
-      } else if (alertAt80 && pct >= 0.8) {
-        out.add('${c.name} is at ${(pct * 100).round()}% of its limit.');
-      }
-    }
-    return out;
-  }
 
   String exportCsv({DateTime? month}) {
     String esc(String v) => '"${v.replaceAll('"', '""')}"';
@@ -241,6 +364,7 @@ class AppState extends ChangeNotifier {
   void addExpense(Expense e) {
     expenses.add(e);
     _changed();
+    _push((c) => c.putRecord('expenses', e.id, e.toJson()));
   }
 
   void updateExpense(Expense e) {
@@ -248,18 +372,22 @@ class AppState extends ChangeNotifier {
     if (i < 0) return;
     expenses[i] = e;
     _changed();
+    _push((c) => c.putRecord('expenses', e.id, e.toJson()));
   }
 
   void deleteExpense(String id) {
     expenses.removeWhere((x) => x.id == id);
     _changed();
+    _push((c) => c.deleteRecord('expenses', id));
   }
 
   void addIncome(Income income) {
-    incomes.add(income.recurring && income.seriesId == null
+    final stored = income.recurring && income.seriesId == null
         ? income.copyWith(seriesId: income.id)
-        : income);
+        : income;
+    incomes.add(stored);
     _changed();
+    _push((c) => c.putRecord('incomes', stored.id, stored.toJson()));
   }
 
   void updateIncome(Income income) {
@@ -271,20 +399,26 @@ class AppState extends ChangeNotifier {
       updated = income.copyWith(seriesId: income.id);
     }
     incomes[i] = updated;
+    final changed = <Income>[updated];
     // Turning "repeats monthly" off stops the whole series.
     if (old.recurring && !income.recurring && old.seriesId != null) {
       for (var k = 0; k < incomes.length; k++) {
-        if (incomes[k].seriesId == old.seriesId) {
+        if (k != i && incomes[k].seriesId == old.seriesId) {
           incomes[k] = incomes[k].copyWith(recurring: false);
+          changed.add(incomes[k]);
         }
       }
     }
     _changed();
+    for (final x in changed) {
+      _push((c) => c.putRecord('incomes', x.id, x.toJson()));
+    }
   }
 
   void deleteIncome(String id) {
     incomes.removeWhere((x) => x.id == id);
     _changed();
+    _push((c) => c.deleteRecord('incomes', id));
   }
 
   void saveBudget({
@@ -296,84 +430,99 @@ class AppState extends ChangeNotifier {
     categoryLimits = Map.of(limits);
     alertAt80 = alert;
     _changed();
+    _pushSettings();
   }
 
   void setAlertAt80(bool value) {
     alertAt80 = value;
     _changed();
+    _pushSettings();
   }
 
   void setCurrency(String code) {
     currencyCode = code;
     _changed();
+    _pushSettings();
   }
 
   void updateProfile({required String name, required String email}) {
     profile = UserProfile(name: name, email: email);
     _changed();
+    _pushSettings();
   }
 
-  void setCloudBackup(bool value) {
-    cloudBackup = value;
-    _changed();
-  }
-
-  void setBackupEmail(String email) {
-    backupEmail = email;
-    _changed();
-  }
-
-  /// Saves a snapshot of all data. There is no server in this app, so the
-  /// snapshot is kept on the device; swap this for a real upload when a
-  /// backend exists.
-  Future<void> backUpNow() async {
-    lastBackup = DateTime.now();
-    await _prefs?.setString(backupKey, jsonEncode(_toJson()));
-    _changed();
-  }
-
-  void signIn({
-    required String name,
-    required String email,
-    required bool sampleData,
-  }) {
+  /// Starts without an account: data stays on this device until a backup
+  /// account is connected on the Profile screen.
+  void signIn({required String name, required String email}) {
     profile = UserProfile(name: name, email: email);
-    if (email.isNotEmpty) backupEmail ??= email;
-    final now = DateTime.now();
-    if (sampleData && expenses.isEmpty && incomes.isEmpty) _seed(now);
-    _materializeRecurring(now);
+    _materializeRecurring(DateTime.now());
     _changed();
+    _pushSettings();
   }
 
-  /// Signs out but keeps the data on this device.
-  void signOut() {
+  /// Signs in with Google from the welcome screen. Restores the backup of
+  /// that account, if there is one. Returns false if the user cancelled.
+  Future<bool> signInWithGoogle() async {
+    final c = cloud;
+    if (c == null) throw StateError('Backup is not set up in this build.');
+    final account = await c.connect(chooseAccount: true);
+    if (account == null) return false;
+    await _mergeFromCloud(c);
+    final fallbackName = account.name?.trim().isNotEmpty == true
+        ? account.name!.trim()
+        : account.email.split('@').first;
+    profile ??= UserProfile(name: fallbackName, email: account.email);
+    _changed();
+    await _fullSync();
+    return true;
+  }
+
+  /// Signs out and disconnects the backup account. Data stays on this device.
+  Future<void> signOut() async {
+    _snapshotTimer?.cancel();
+    final c = cloud;
+    if (c != null && c.account != null) {
+      try {
+        await c.disconnect();
+      } catch (e) {
+        debugPrint('Could not sign out of Firebase: $e');
+      }
+    }
     profile = null;
     _changed();
   }
 
-  /// Removes every record and setting.
+  /// Removes every record and setting, here and in the cloud.
+  /// Throws if the cloud data could not be deleted; nothing is removed then.
   Future<void> deleteAccount() async {
+    _snapshotTimer?.cancel();
+    final c = cloud;
+    if (c != null && c.account != null) await c.deleteEverything();
     profile = null;
     expenses.clear();
     incomes.clear();
     monthlyBudget = defaultBudget;
     categoryLimits = Map.of(defaultLimits);
     alertAt80 = true;
-    cloudBackup = true;
-    backupEmail = null;
+    autoBackup = true;
     lastBackup = null;
     currencyCode = 'USD';
     recurringCheckedThrough = null;
-    await _prefs?.remove(backupKey);
     await _prefs?.remove(storageKey);
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _snapshotTimer?.cancel();
+    super.dispose();
   }
 
   // -------------------------------------------------------- recurring income
 
   /// Adds the monthly copies of recurring incomes that have come due since
-  /// the last check. Returns true if anything was added.
-  bool _materializeRecurring(DateTime now) {
+  /// the last check, and returns them.
+  List<Income> _materializeRecurring(DateTime now) {
     final from = recurringCheckedThrough;
     final latest = <String, Income>{};
     for (final i in incomes) {
@@ -382,133 +531,22 @@ class AppState extends ChangeNotifier {
       final cur = latest[sid];
       if (cur == null || i.date.isAfter(cur.date)) latest[sid] = i;
     }
-    var added = false;
+    final added = <Income>[];
     for (final last in latest.values) {
       for (var k = 1; k <= 36; k++) {
         final next = addMonths(last.date, k);
         if (next.isAfter(now)) break;
         if (from != null && !next.isAfter(from)) continue;
-        incomes.add(last.copyWith(id: newId(), date: next));
-        added = true;
+        final copy = last.copyWith(id: newId(), date: next);
+        incomes.add(copy);
+        added.add(copy);
       }
     }
     recurringCheckedThrough = now;
-    if (added) _sort();
+    if (added.isNotEmpty) _sort();
     return added;
   }
-
-  // ------------------------------------------------------------ sample data
-
-  void _seed(DateTime now) {
-    const factors = [1.0, 1.06, 1.12, 0.97, 1.18, 0.92];
-    final today = dateOnly(now);
-    final yesterday = today.subtract(const Duration(days: 1));
-    for (var k = 5; k >= 0; k--) {
-      final m = addMonths(monthStart(now), -k);
-      for (final t in _templates) {
-        final date = DateTime(
-            m.year, m.month, math.min(t.day, daysInMonth(m)), t.hour, t.minute);
-        if (k == 0 && !dateOnly(date).isBefore(yesterday)) continue;
-        expenses.add(Expense(
-          id: newId(),
-          title: t.title,
-          amountCents: (t.cents * factors[k]).round(),
-          categoryId: t.category,
-          date: date,
-        ));
-      }
-    }
-    DateTime at(DateTime d, int h, int min) =>
-        DateTime(d.year, d.month, d.day, h, min);
-    expenses.addAll([
-      Expense(
-          id: newId(),
-          title: 'Blue Bottle Coffee',
-          amountCents: 850,
-          categoryId: 'food',
-          date: at(today, 9, 10)),
-      Expense(
-          id: newId(),
-          title: 'Ride to office',
-          amountCents: 1420,
-          categoryId: 'transport',
-          date: at(today, 8, 35)),
-      Expense(
-          id: newId(),
-          title: 'Zara — Winter jacket',
-          amountCents: 12900,
-          categoryId: 'shopping',
-          date: at(yesterday, 17, 20)),
-      Expense(
-          id: newId(),
-          title: 'Spotify Premium',
-          amountCents: 999,
-          categoryId: 'subs',
-          date: at(yesterday, 6, 0)),
-    ]);
-
-    const salarySeries = 'series-salary';
-    const affiliateSeries = 'series-affiliate';
-    const affiliate = [12745, 11020, 13400, 9850, 12210, 10075];
-    for (var k = 5; k >= 0; k--) {
-      final m = addMonths(monthStart(now), -k);
-      void add(String title, int cents, String type, int day,
-          {String? series}) {
-        final date = DateTime(m.year, m.month, math.min(day, daysInMonth(m)));
-        if (date.isAfter(now)) return;
-        incomes.add(Income(
-          id: newId(),
-          title: title,
-          amountCents: cents,
-          typeId: type,
-          date: date,
-          recurring: series != null,
-          seriesId: series,
-        ));
-      }
-
-      add('Salary — Lopin Tech', k == 0 ? 320000 : 310000, 'salary', 1,
-          series: salarySeries);
-      add('Affiliate payout', affiliate[k], 'other', 9,
-          series: affiliateSeries);
-      if (m.month % 3 == 0) add('Dividends', 22255, 'investments', 8);
-      if (k == 0 || k == 3) add('Freelance project', 65000, 'freelance', 6);
-    }
-    recurringCheckedThrough = now;
-    _sort();
-  }
 }
-
-class _Template {
-  const _Template(
-      this.title, this.category, this.cents, this.day, this.hour, this.minute);
-  final String title;
-  final String category;
-  final int cents;
-  final int day;
-  final int hour;
-  final int minute;
-}
-
-const _templates = <_Template>[
-  _Template('Internet', 'bills', 6500, 3, 7, 0),
-  _Template('Metro card', 'transport', 6000, 2, 8, 10),
-  _Template('Lunch — Sweetgreen', 'food', 1875, 4, 12, 40),
-  _Template('Weekly groceries', 'food', 9620, 6, 18, 20),
-  _Template('Electricity bill', 'bills', 12000, 8, 7, 0),
-  _Template("Dinner — Nonna's", 'food', 6440, 8, 20, 15),
-  _Template('Bookstore', 'shopping', 3299, 11, 16, 0),
-  _Template('Fuel', 'transport', 5480, 12, 17, 45),
-  _Template('Haircut', 'other', 3500, 13, 11, 0),
-  _Template('Coffee & pastry', 'food', 1240, 14, 9, 5),
-  _Template('Phone plan', 'bills', 4600, 15, 7, 0),
-  _Template('Netflix', 'subs', 1549, 16, 6, 0),
-  _Template('New sneakers', 'shopping', 8900, 18, 14, 20),
-  _Template('Farmers market', 'food', 4310, 20, 10, 30),
-  _Template('Cloud storage', 'subs', 299, 21, 6, 0),
-  _Template('Taxi home', 'transport', 2340, 24, 23, 10),
-  _Template('Gift for Mom', 'other', 4500, 27, 15, 0),
-];
 
 /// Makes [AppState] available to the widget tree and rebuilds dependants
 /// whenever it changes.

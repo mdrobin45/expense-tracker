@@ -21,6 +21,17 @@ workflows:
             # Android package prefix → applicationId "<ANDROID_ORG>.expense_tracker".
             # Only used when android/ is generated; can't change after publishing to Play.
             ANDROID_ORG: com.lopintech
+            # Firebase (backup): fill in once the Firebase project exists. Empty = no backup.
+            FIREBASE_PROJECT_ID: ""
+            FIREBASE_MESSAGING_SENDER_ID: ""
+            FIREBASE_STORAGE_BUCKET: ""
+            FIREBASE_ANDROID_API_KEY: ""
+            FIREBASE_ANDROID_APP_ID: ""
+            FIREBASE_IOS_API_KEY: ""
+            FIREBASE_IOS_APP_ID: ""
+            FIREBASE_IOS_BUNDLE_ID: ""
+            GOOGLE_WEB_CLIENT_ID: ""
+            GOOGLE_IOS_CLIENT_ID: ""
 
       scripts:
          - name: Prepare Android project
@@ -36,6 +47,16 @@ workflows:
               SUPPORT_API_URL=${SUPPORT_API_URL:?SUPPORT_API_URL missing}
               TERMS_URL=${TERMS_URL:?TERMS_URL missing}
               PRIVACY_URL=${PRIVACY_URL:?PRIVACY_URL missing}
+              FIREBASE_PROJECT_ID=${FIREBASE_PROJECT_ID:-}
+              FIREBASE_MESSAGING_SENDER_ID=${FIREBASE_MESSAGING_SENDER_ID:-}
+              FIREBASE_STORAGE_BUCKET=${FIREBASE_STORAGE_BUCKET:-}
+              FIREBASE_ANDROID_API_KEY=${FIREBASE_ANDROID_API_KEY:-}
+              FIREBASE_ANDROID_APP_ID=${FIREBASE_ANDROID_APP_ID:-}
+              FIREBASE_IOS_API_KEY=${FIREBASE_IOS_API_KEY:-}
+              FIREBASE_IOS_APP_ID=${FIREBASE_IOS_APP_ID:-}
+              FIREBASE_IOS_BUNDLE_ID=${FIREBASE_IOS_BUNDLE_ID:-}
+              GOOGLE_WEB_CLIENT_ID=${GOOGLE_WEB_CLIENT_ID:-}
+              GOOGLE_IOS_CLIENT_ID=${GOOGLE_IOS_CLIENT_ID:-}
               EOF
 
          - name: Get Flutter dependencies

@@ -89,7 +89,7 @@ class _BudgetSetupScreenState extends State<BudgetSetupScreen> {
             ),
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
+                padding: const EdgeInsets.fromLTRB(20, 6, 20, 16),
                 children: [
                   Container(
                     padding: const EdgeInsets.all(20),

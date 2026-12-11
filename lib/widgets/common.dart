@@ -192,6 +192,10 @@ class SquareIconButton extends StatelessWidget {
   }
 }
 
+/// Space under the fixed header at the top of each screen, so scrolling
+/// content doesn't run right up against it.
+const double headerBottomGap = 12;
+
 /// Centered title with optional leading / trailing 42px buttons.
 class TopBar extends StatelessWidget {
   const TopBar({super.key, required this.title, this.leading, this.trailing});
@@ -203,7 +207,7 @@ class TopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, headerBottomGap),
       child: SizedBox(
         height: 42,
         child: Row(
@@ -248,7 +252,7 @@ class PageTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, headerBottomGap),
       child: Row(
         children: [
           Expanded(

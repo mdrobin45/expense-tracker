@@ -4,7 +4,6 @@ import '../app_state.dart';
 import '../format.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
-import '../widgets/dialogs.dart';
 import '../widgets/donut_chart.dart';
 import 'category_detail_screen.dart';
 
@@ -33,20 +32,9 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
       bottom: false,
       child: Column(
         children: [
-          PageTitle(
-            title: 'Analytics',
-            trailing: SquareIconButton(
-              icon: Icons.ios_share,
-              tooltip: 'Export report',
-              onTap: () => copyToClipboard(
-                context,
-                state.exportCsv(month: _month),
-                '${monthYear(_month)} report copied to clipboard as CSV',
-              ),
-            ),
-          ),
+          const PageTitle(title: 'Analytics'),
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, headerBottomGap),
             child: Row(
               children: [
                 MonthArrow(
@@ -83,7 +71,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
           ),
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 100),
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 100),
               children: [
                 AppCard(
                   radius: 22,
