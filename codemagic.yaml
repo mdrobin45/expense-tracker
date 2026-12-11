@@ -27,11 +27,7 @@ workflows:
             FIREBASE_STORAGE_BUCKET: "expense-tracker-f981c.firebasestorage.app"
             FIREBASE_ANDROID_API_KEY: "AIzaSyCi9B9xZko0qvJBLUNFoq25pvNr53wvxE0"
             FIREBASE_ANDROID_APP_ID: "1:272116306253:android:8b8a20e187151129082704"
-            FIREBASE_IOS_API_KEY: ""
-            FIREBASE_IOS_APP_ID: ""
-            FIREBASE_IOS_BUNDLE_ID: ""
             GOOGLE_WEB_CLIENT_ID: "272116306253-1odcd6rvoot4ptnh4gr8oukpidun1oop.apps.googleusercontent.com"
-            GOOGLE_IOS_CLIENT_ID: ""
 
       scripts:
          - name: Prepare Android project
