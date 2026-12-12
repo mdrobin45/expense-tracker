@@ -7,6 +7,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/dialogs.dart';
 import 'budget_setup_screen.dart';
+import 'categories_screen.dart';
 import 'delete_account_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
@@ -132,6 +133,16 @@ class ProfileScreen extends StatelessWidget {
                         onTap: () => Navigator.of(context).push(
                             MaterialPageRoute(
                                 builder: (_) => const BudgetSetupScreen())),
+                      ),
+                      const Divider(height: 1, color: AppColors.divider),
+                      _SettingRow(
+                        label: 'Categories',
+                        value: state.customCategories.isEmpty
+                            ? 'Built in'
+                            : '${state.customCategories.length} custom',
+                        onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                                builder: (_) => const CategoriesScreen())),
                       ),
                       const Divider(height: 1, color: AppColors.divider),
                       _SettingRow(

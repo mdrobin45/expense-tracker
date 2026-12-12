@@ -101,6 +101,197 @@ void main() {
     });
   });
 
+  group('custom categories', () {
+    late AppState state;
+
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      state = AppState(prefs: await SharedPreferences.getInstance());
+      await state.load();
+      state.signIn(name: 'Garcia Alvarez', email: 'g@example.com');
+    });
+
+    tearDown(CategoryRegistry.reset);
+
+    CustomCategory addGroceries({CategoryKind kind = CategoryKind.expense}) =>
+        state.addCustomCategory(
+            name: 'Groceries',
+            iconKey: 'groceries',
+            colorKey: 'teal',
+            kind: kind);
+
+    test('a new category shows up in the expense list, before Other', () {
+      final c = addGroceries();
+      expect(c.id, startsWith(CustomCategory.idPrefix));
+      expect(categories.map((x) => x.id), contains(c.id));
+      expect(categories.last.id, 'other', reason: 'Other stays the fallback');
+      expect(incomeTypes.map((x) => x.id), isNot(contains(c.id)));
+    });
+
+    test('kind decides which pickers it appears in', () {
+      final income = state.addCustomCategory(
+          name: 'Royalties',
+          iconKey: 'work',
+          colorKey: 'green',
+          kind: CategoryKind.income);
+      final both = state.addCustomCategory(
+          name: 'Side project',
+          iconKey: 'savings',
+          colorKey: 'blue',
+          kind: CategoryKind.both);
+
+      expect(categories.map((c) => c.id), isNot(contains(income.id)));
+      expect(incomeTypes.map((c) => c.id), contains(income.id));
+      expect(categories.map((c) => c.id), contains(both.id));
+      expect(incomeTypes.map((c) => c.id), contains(both.id));
+    });
+
+    test('transactions resolve the icon and colour of their category', () {
+      final c = addGroceries();
+      final e = Expense(
+          id: 'e1',
+          title: 'Veg',
+          amountCents: 900,
+          categoryId: c.id,
+          date: DateTime.now());
+      state.addExpense(e);
+      expect(e.category.name, 'Groceries');
+      expect(e.category.icon, categoryIconLibrary['groceries']);
+      expect(e.category.accent, swatchByKey('teal').accent);
+      expect(e.category.custom, isTrue);
+    });
+
+    test('editing renames it everywhere it is shown', () {
+      final c = addGroceries();
+      state.addExpense(Expense(
+          id: 'e1',
+          title: 'Veg',
+          amountCents: 900,
+          categoryId: c.id,
+          date: DateTime.now()));
+      state.updateCustomCategory(c.copyWith(name: 'Food shopping'));
+      expect(state.expenses.single.category.name, 'Food shopping');
+    });
+
+    test('deleting one leaves its records pointing at Other', () {
+      final c = addGroceries();
+      state.addExpense(Expense(
+          id: 'e1',
+          title: 'Veg',
+          amountCents: 900,
+          categoryId: c.id,
+          date: DateTime.now()));
+      expect(state.recordsUsingCategory(c.id), 1);
+
+      state.deleteCustomCategory(c.id);
+      expect(state.customCategories, isEmpty);
+      // The record survives; only its label falls back.
+      expect(state.expenses.single.id, 'e1');
+      expect(state.expenses.single.category.id, 'other');
+    });
+
+    test('a long name is shortened for filter pills', () {
+      final c = state.addCustomCategory(
+          name: 'Household maintenance',
+          iconKey: 'home',
+          colorKey: 'amber',
+          kind: CategoryKind.expense);
+      expect(c.toCategory().name, 'Household maintenance');
+      expect(c.toCategory().shortName.length, lessThanOrEqualTo(12));
+    });
+
+    test('an unknown icon key falls back instead of throwing', () {
+      final c = CustomCategory.fromJson(const {
+        'id': 'cat_1',
+        'name': 'Mystery',
+        'icon': 'no_such_icon',
+        'color': 'no_such_colour',
+        'kind': 'nonsense',
+      });
+      expect(c.toCategory().icon, categoryIconLibrary[fallbackIconKey]);
+      expect(c.kind, CategoryKind.expense);
+    });
+
+    test('categories survive a reload', () async {
+      final c = addGroceries(kind: CategoryKind.both);
+      final reloaded = AppState(prefs: await SharedPreferences.getInstance());
+      await reloaded.load();
+      expect(reloaded.customCategories.single.id, c.id);
+      expect(reloaded.customCategories.single.name, 'Groceries');
+      expect(reloaded.customCategories.single.kind, CategoryKind.both);
+      expect(categories.map((x) => x.id), contains(c.id));
+    });
+
+    test('a fresh AppState does not inherit the previous registry', () async {
+      addGroceries();
+      SharedPreferences.setMockInitialValues({});
+      final fresh = AppState(prefs: await SharedPreferences.getInstance());
+      await fresh.load();
+      expect(fresh.customCategories, isEmpty);
+      expect(categories.length, builtInCategories.length);
+    });
+
+    test('delete account clears them', () async {
+      addGroceries();
+      await state.deleteAccount();
+      expect(state.customCategories, isEmpty);
+      expect(categories.length, builtInCategories.length);
+    });
+  });
+
+  group('custom categories and backup', () {
+    late FakeCloud cloud;
+    late AppState state;
+
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      cloud = FakeCloud();
+      state = AppState(
+          prefs: await SharedPreferences.getInstance(), cloud: cloud);
+      await state.load();
+      state.signIn(name: 'Garcia Alvarez', email: 'g@example.com');
+    });
+
+    tearDown(CategoryRegistry.reset);
+
+    test('they are written to the account settings', () async {
+      await state.connectBackup();
+      final c = state.addCustomCategory(
+          name: 'Groceries',
+          iconKey: 'groceries',
+          colorKey: 'teal',
+          kind: CategoryKind.both);
+
+      final saved = cloud.settings['customCategories'] as List;
+      expect(saved.single['id'], c.id);
+      expect(saved.single['name'], 'Groceries');
+      expect(saved.single['kind'], 'both');
+    });
+
+    test('connecting restores categories the device does not have', () async {
+      cloud.settings['customCategories'] = [
+        const CustomCategory(
+          id: 'cat_cloud',
+          name: 'Tuition',
+          iconKey: 'school',
+          colorKey: 'pink',
+          kind: CategoryKind.expense,
+        ).toJson(),
+      ];
+      // A record on the device means settings are not copied wholesale.
+      state.addExpense(Expense(
+          id: 'e1',
+          title: 'Lunch',
+          amountCents: 1875,
+          categoryId: 'food',
+          date: DateTime.now()));
+
+      await state.connectBackup();
+      expect(state.customCategories.map((c) => c.id), contains('cat_cloud'));
+      expect(categoryById('cat_cloud').name, 'Tuition');
+    });
+  });
+
   group('automatic backup', () {
     late FakeCloud cloud;
     late AppState state;

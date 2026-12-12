@@ -138,6 +138,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                   const SizedBox(width: 6),
                   FilterPill(
                     label: c.shortName,
+                    icon: c.icon,
                     selected: _filter == c.id,
                     onTap: () => setState(() => _filter = c.id),
                   ),

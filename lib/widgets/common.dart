@@ -610,11 +610,15 @@ class FilterPill extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
+    this.icon,
   });
 
   final String label;
   final bool selected;
   final VoidCallback onTap;
+
+  /// Shown before the label, e.g. a category's icon.
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
@@ -631,11 +635,22 @@ class FilterPill extends StatelessWidget {
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          child: Text(
-            label,
-            style: txt(12,
-                weight: FontWeight.w600,
-                color: selected ? Colors.white : AppColors.ink),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(icon,
+                    size: 13,
+                    color: selected ? Colors.white : AppColors.muted),
+                const SizedBox(width: 5),
+              ],
+              Text(
+                label,
+                style: txt(12,
+                    weight: FontWeight.w600,
+                    color: selected ? Colors.white : AppColors.ink),
+              ),
+            ],
           ),
         ),
       ),

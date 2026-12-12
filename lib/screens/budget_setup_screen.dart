@@ -293,9 +293,18 @@ class _LimitRow extends StatelessWidget {
           children: [
             Row(
               children: [
+                IconBadge(
+                    icon: category.icon,
+                    fg: category.fg,
+                    bg: category.bg,
+                    size: 28,
+                    radius: 9,
+                    iconSize: 15),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Text(category.name,
-                      style: txt(13, weight: FontWeight.w600)),
+                      style: txt(13, weight: FontWeight.w600),
+                      overflow: TextOverflow.ellipsis),
                 ),
                 Text.rich(
                   TextSpan(
