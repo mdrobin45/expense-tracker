@@ -11,6 +11,9 @@ class AppColors {
   static const primary = Color(0xFF4F46E5);
   static const primaryDeep = Color(0xFF3730A3);
   static const primarySoft = Color(0xFFEEEDFD);
+
+  /// Muted text on a primary-coloured card.
+  static const primaryMuted = Color(0xFFDEDCFB);
   static const avatarBg = Color(0xFFE6E6FB);
   static const dark = Color(0xFF15161D);
   static const darkMuted = Color(0xFFA7ABB9);
