@@ -43,6 +43,10 @@ class AppState extends ChangeNotifier {
   final List<Income> incomes = []; // newest first
   int monthlyBudget = defaultBudget;
   Map<String, int> categoryLimits = Map.of(defaultLimits);
+
+  /// Categories the user made. Mirrored into [CategoryRegistry] so the rest
+  /// of the app can look them up by id without a BuildContext.
+  final List<CustomCategory> customCategories = [];
   bool alertAt80 = true;
   bool autoBackup = true;
   DateTime? lastBackup;
@@ -54,6 +58,8 @@ class AppState extends ChangeNotifier {
   // ---------------------------------------------------------------- loading
 
   Future<void> load() async {
+    // The registry is global, so clear anything a previous AppState left.
+    _setCustomCategories(const []);
     _prefs ??= await SharedPreferences.getInstance();
     final raw = _prefs!.getString(storageKey);
     if (raw != null) {
@@ -78,6 +84,7 @@ class AppState extends ChangeNotifier {
         'profile': profile?.toJson(),
         'budget': monthlyBudget,
         'limits': categoryLimits,
+        'customCategories': [for (final c in customCategories) c.toJson()],
         'alertAt80': alertAt80,
         'currency': currencyCode,
         'recurringChecked': recurringCheckedThrough?.toIso8601String(),
@@ -99,6 +106,26 @@ class AppState extends ChangeNotifier {
     limits?.forEach((k, v) => categoryLimits[k] = (v as num).toInt());
     alertAt80 = j['alertAt80'] as bool? ?? true;
     currencyCode = j['currency'] as String? ?? 'USD';
+    _setCustomCategories(_parseCustomCategories(j));
+  }
+
+  List<CustomCategory> _parseCustomCategories(Map<String, dynamic> j) {
+    final out = <CustomCategory>[];
+    for (final c in j['customCategories'] as List? ?? const []) {
+      try {
+        out.add(CustomCategory.fromJson(c as Map<String, dynamic>));
+      } catch (e) {
+        debugPrint('Skipped a custom category: $e');
+      }
+    }
+    return out;
+  }
+
+  void _setCustomCategories(List<CustomCategory> list) {
+    customCategories
+      ..clear()
+      ..addAll(list);
+    CategoryRegistry.apply(customCategories);
   }
 
   void _fromJson(Map<String, dynamic> j) {
@@ -226,6 +253,13 @@ class AppState extends ChangeNotifier {
     final s = data.settings;
     if (s != null) {
       if (!hadLocalData) _applySettings(s);
+      // Categories merge by id even when this device already has records:
+      // dropping one would leave its transactions pointing at nothing.
+      final known = {for (final c in customCategories) c.id};
+      for (final c in _parseCustomCategories(s)) {
+        if (known.add(c.id)) customCategories.add(c);
+      }
+      CategoryRegistry.apply(customCategories);
       final p = s['profile'];
       if (profile == null && p is Map<String, dynamic>) {
         profile = UserProfile.fromJson(p);
@@ -421,6 +455,56 @@ class AppState extends ChangeNotifier {
     _push((c) => c.deleteRecord('incomes', id));
   }
 
+  /// Adds a category and returns it.
+  CustomCategory addCustomCategory({
+    required String name,
+    required String iconKey,
+    required String colorKey,
+    required CategoryKind kind,
+  }) {
+    final created = CustomCategory(
+      id: '${CustomCategory.idPrefix}${newId()}',
+      name: name.trim(),
+      iconKey: iconKey,
+      colorKey: colorKey,
+      kind: kind,
+    );
+    customCategories.add(created);
+    CategoryRegistry.apply(customCategories);
+    _changed();
+    _pushSettings();
+    return created;
+  }
+
+  void updateCustomCategory(CustomCategory category) {
+    final i = customCategories.indexWhere((x) => x.id == category.id);
+    if (i < 0) return;
+    customCategories[i] = category;
+    CategoryRegistry.apply(customCategories);
+    _changed();
+    _pushSettings();
+  }
+
+  /// Removes a category. Records that used it fall back to "Other", which is
+  /// what [categoryById] returns for an id it no longer knows.
+  void deleteCustomCategory(String id) {
+    customCategories.removeWhere((x) => x.id == id);
+    categoryLimits.remove(id);
+    CategoryRegistry.apply(customCategories);
+    _changed();
+    _pushSettings();
+  }
+
+  int expensesUsingCategory(String categoryId) =>
+      expenses.where((e) => e.categoryId == categoryId).length;
+
+  int incomesUsingCategory(String categoryId) =>
+      incomes.where((i) => i.typeId == categoryId).length;
+
+  /// How many saved records still point at [categoryId].
+  int recordsUsingCategory(String categoryId) =>
+      expensesUsingCategory(categoryId) + incomesUsingCategory(categoryId);
+
   void saveBudget({
     required int budget,
     required Map<String, int> limits,
@@ -503,6 +587,8 @@ class AppState extends ChangeNotifier {
     incomes.clear();
     monthlyBudget = defaultBudget;
     categoryLimits = Map.of(defaultLimits);
+    customCategories.clear();
+    CategoryRegistry.reset();
     alertAt80 = true;
     autoBackup = true;
     lastBackup = null;

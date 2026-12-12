@@ -158,7 +158,7 @@ class _SpendCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: AppColors.dark,
+        color: AppColors.primary,
         borderRadius: BorderRadius.circular(24),
       ),
       child: Column(
@@ -168,14 +168,14 @@ class _SpendCard extends StatelessWidget {
             children: [
               Expanded(
                 child: Text('Spent in $monthName',
-                    style: txt(13, color: AppColors.darkMuted)),
+                    style: txt(13, color: AppColors.primaryMuted)),
               ),
               Pill(
                 label: budget > 0
                     ? 'Budget ${state.fmt(budget, showCents: false)}'
                     : 'Set budget',
                 fg: Colors.white,
-                bg: Colors.white.withValues(alpha: 0.12),
+                bg: Colors.white.withValues(alpha: 0.18),
                 onTap: () => Navigator.of(context).push(MaterialPageRoute(
                     builder: (_) => const BudgetSetupScreen())),
               ),
@@ -195,8 +195,8 @@ class _SpendCard extends StatelessWidget {
           const SizedBox(height: 16),
           ProgressBar(
             value: used,
-            color: over ? AppColors.redBright : AppColors.darkBar,
-            track: Colors.white.withValues(alpha: 0.14),
+            color: over ? AppColors.redBright : Colors.white,
+            track: Colors.white.withValues(alpha: 0.24),
           ),
           const SizedBox(height: 10),
           Row(
@@ -206,7 +206,7 @@ class _SpendCard extends StatelessWidget {
                   budget > 0
                       ? '${(used * 100).round()}% of budget used'
                       : 'No monthly budget set',
-                  style: txt(12, color: AppColors.darkMuted),
+                  style: txt(12, color: AppColors.primaryMuted),
                 ),
               ),
               if (budget > 0)
@@ -221,7 +221,7 @@ class _SpendCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 14),
-          Container(height: 1, color: Colors.white.withValues(alpha: 0.12)),
+          Container(height: 1, color: Colors.white.withValues(alpha: 0.22)),
           const SizedBox(height: 12),
           Row(
             children: [
@@ -233,12 +233,12 @@ class _SpendCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('Income this month',
-                        style: txt(11, color: AppColors.darkMuted)),
+                        style: txt(11, color: AppColors.primaryMuted)),
                     const SizedBox(height: 2),
                     Text(state.fmt(income),
                         style: txt(15,
                             weight: FontWeight.w600,
-                            color: AppColors.greenBright)),
+                            color: Colors.white)),
                   ],
                 ),
               ),
@@ -246,7 +246,8 @@ class _SpendCard extends StatelessWidget {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  Text('Kept', style: txt(11, color: AppColors.darkMuted)),
+                  Text('Kept',
+                      style: txt(11, color: AppColors.primaryMuted)),
                   const SizedBox(height: 2),
                   Text(state.fmt(income - spent),
                       style: txt(15,

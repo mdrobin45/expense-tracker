@@ -61,6 +61,12 @@ workflows:
          - name: Get Flutter dependencies
            script: flutter pub get
 
+         - name: Generate app icons
+           script: |
+              # android/ is generated above, so the launcher icons have to be
+              # written into it on every build. Source: assets/icon/.
+              dart run flutter_launcher_icons
+
          - name: Run tests
            script: flutter test
 
