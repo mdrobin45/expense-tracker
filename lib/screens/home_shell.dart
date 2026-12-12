@@ -35,31 +35,6 @@ class HomeShellState extends State<HomeShell> {
           ProfileScreen(),
         ],
       ),
-      floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
-      floatingActionButton: Container(
-        width: 56,
-        height: 56,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.primary.withValues(alpha: 0.32),
-              blurRadius: 20,
-              offset: const Offset(0, 10),
-            ),
-          ],
-        ),
-        child: FloatingActionButton(
-          onPressed: () => openAddEntry(context),
-          tooltip: 'Add expense',
-          elevation: 0,
-          highlightElevation: 0,
-          backgroundColor: AppColors.primary,
-          foregroundColor: Colors.white,
-          shape: const CircleBorder(),
-          child: const Icon(Icons.add, size: 26),
-        ),
-      ),
       bottomNavigationBar: _BottomNav(index: _index, onTap: goTo),
     );
   }
@@ -87,11 +62,54 @@ class _BottomNav extends StatelessWidget {
               _item(0, 'Home', Icons.home_outlined, Icons.home_rounded),
               _item(1, 'Expenses', Icons.receipt_long_outlined,
                   Icons.receipt_long),
-              const SizedBox(width: 72),
+              _addButton(context),
               _item(2, 'Analytics', Icons.bar_chart_outlined,
                   Icons.bar_chart_rounded),
               _item(3, 'Profile', Icons.person_outline, Icons.person),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The "+" action. It takes an equal share of the row like the other
+  /// items, so its centre lines up with their icons instead of floating
+  /// above the bar.
+  Widget _addButton(BuildContext context) {
+    return Expanded(
+      child: Center(
+        child: Semantics(
+          button: true,
+          label: 'Add expense',
+          excludeSemantics: true,
+          child: Tooltip(
+            message: 'Add expense',
+            child: Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: AppColors.primary.withValues(alpha: 0.28),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Material(
+                color: AppColors.primary,
+                shape: const CircleBorder(),
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: () => openAddEntry(context),
+                  child: const Center(
+                    child: Icon(Icons.add, size: 24, color: Colors.white),
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
       ),
