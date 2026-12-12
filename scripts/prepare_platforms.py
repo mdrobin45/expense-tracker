@@ -1,15 +1,20 @@
 #!/usr/bin/env python3
-"""Make sure the android/ project exists and is ready for a signed release build.
+"""Make sure the generated platform folders exist and android/ is ready to sign.
 
-1. If android/ is missing, generate it with `flutter create` (uses the Flutter
-   version installed on the build machine, so the Gradle files always match it).
+1. Generate whichever of android/ and ios/ is missing with `flutter create`
+   (uses the Flutter version installed on the build machine, so the Gradle
+   files always match it).
 2. Add the INTERNET permission (google_fonts downloads Inter at runtime).
 3. Set the app label to "Expense Tracker".
 4. Sign release builds with the Codemagic keystore (CM_KEYSTORE_* variables),
    falling back to the debug key when those aren't set (e.g. local builds).
 
+ios/ is generated even though CI only builds the APK: `flutter_launcher_icons`
+writes the iOS appiconset straight to disk without creating the directory
+first, so a missing ios/ fails the icon step with a PathNotFoundException.
+
 Safe to run more than once: each step is skipped if it was already done.
-Once android/ is committed to the repo, step 1 no longer runs.
+Once the platform folders are committed to the repo, step 1 no longer runs.
 """
 import os
 import pathlib
@@ -19,29 +24,38 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 ANDROID = ROOT / "android"
+IOS = ROOT / "ios"
 ORG = os.environ.get("ANDROID_ORG", "com.example")
+
+# Marker each `flutter create` leaves behind, used to tell a generated platform
+# folder from an empty one.
+PLATFORMS = {"android": ANDROID / "app", "ios": IOS / "Runner"}
 
 
 def fail(msg: str) -> None:
-    print(f"prepare_android: {msg}", file=sys.stderr)
+    print(f"prepare_platforms: {msg}", file=sys.stderr)
     sys.exit(1)
 
 
 def generate() -> None:
-    if (ANDROID / "app").is_dir():
-        print("android/ already exists, not regenerating")
+    missing = [name for name, marker in PLATFORMS.items() if not marker.is_dir()]
+    if not missing:
+        print("android/ and ios/ already exist, not regenerating")
         return
-    print(f"Generating android/ with flutter create (org {ORG})")
+    print(f"Generating {', '.join(f'{p}/' for p in missing)} with flutter create (org {ORG})")
     subprocess.run(
         [
             "flutter", "create", ".",
-            "--platforms=android",
+            f"--platforms={','.join(missing)}",
             "--project-name", "expense_tracker",
             "--org", ORG,
         ],
         cwd=ROOT,
         check=True,
     )
+    still_missing = [name for name in missing if not PLATFORMS[name].is_dir()]
+    if still_missing:
+        fail(f"flutter create did not produce: {', '.join(still_missing)}")
 
 
 def patch_manifest() -> None:
@@ -128,4 +142,4 @@ if __name__ == "__main__":
     generate()
     patch_manifest()
     patch_gradle()
-    print("android/ is ready")
+    print("android/ and ios/ are ready")

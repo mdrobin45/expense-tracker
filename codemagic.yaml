@@ -33,11 +33,14 @@ workflows:
             GOOGLE_WEB_CLIENT_ID: "272116306253-1odcd6rvoot4ptnh4gr8oukpidun1oop.apps.googleusercontent.com"
 
       scripts:
-         - name: Prepare Android project
+         - name: Prepare platform projects
            script: |
-              # android/ isn't committed yet: generate it with this machine's Flutter,
-              # then add INTERNET permission and keystore signing (CM_KEYSTORE_* vars).
-              python3 scripts/prepare_android.py
+              # android/ and ios/ aren't committed: generate them with this machine's
+              # Flutter, then add INTERNET permission and keystore signing
+              # (CM_KEYSTORE_* vars). ios/ is generated even though this workflow only
+              # builds the APK — the icon step below writes the iOS appiconset straight
+              # to disk and fails if the folder isn't there.
+              python3 scripts/prepare_platforms.py
 
          - name: Create .env
            script: |
@@ -63,8 +66,8 @@ workflows:
 
          - name: Generate app icons
            script: |
-              # android/ is generated above, so the launcher icons have to be
-              # written into it on every build. Source: assets/icon/.
+              # android/ and ios/ are generated above, so the launcher icons have
+              # to be written into them on every build. Source: assets/icon/.
               dart run flutter_launcher_icons
 
          - name: Run tests

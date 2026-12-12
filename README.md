@@ -35,8 +35,14 @@ has to be written into them again whenever they are recreated:
 dart run flutter_launcher_icons
 ```
 
-Codemagic runs this after `flutter pub get`, once `prepare_android.py` has made
-android/. Settings live under `flutter_launcher_icons:` in `pubspec.yaml`.
+Codemagic runs this after `flutter pub get`, once `prepare_platforms.py` has
+made android/ and ios/. Settings live under `flutter_launcher_icons:` in
+`pubspec.yaml`.
+
+ios/ has to exist before that step even for an Android-only build: the
+generator creates the web icon folder when it's missing but writes the iOS
+appiconset straight to disk, so an absent ios/ ends the build with
+`PathNotFoundException: ios/Runner/Assets.xcassets/AppIcon.appiconset/...`.
 
 `app_icon_foreground.svg` is the same mark without the background, for Android's
 adaptive icon. It fills the canvas: flutter_launcher_icons insets it by 16% for
