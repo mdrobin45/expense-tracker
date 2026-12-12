@@ -495,10 +495,15 @@ class AppState extends ChangeNotifier {
     _pushSettings();
   }
 
+  int expensesUsingCategory(String categoryId) =>
+      expenses.where((e) => e.categoryId == categoryId).length;
+
+  int incomesUsingCategory(String categoryId) =>
+      incomes.where((i) => i.typeId == categoryId).length;
+
   /// How many saved records still point at [categoryId].
   int recordsUsingCategory(String categoryId) =>
-      expenses.where((e) => e.categoryId == categoryId).length +
-      incomes.where((i) => i.typeId == categoryId).length;
+      expensesUsingCategory(categoryId) + incomesUsingCategory(categoryId);
 
   void saveBudget({
     required int budget,

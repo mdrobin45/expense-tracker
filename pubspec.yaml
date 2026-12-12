@@ -21,6 +21,33 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^5.0.0
+  flutter_launcher_icons: ^0.14.4
 
 flutter:
   uses-material-design: true
+
+# App icon. android/, ios/ and web/ are generated rather than checked in, so
+# the icon is regenerated from assets/icon/ with:
+#
+#     dart run flutter_launcher_icons
+#
+# assets/icon/app_icon.svg is the master; the PNGs beside it are rendered
+# from it at 1024x1024.
+flutter_launcher_icons:
+  image_path: "assets/icon/app_icon.png"
+  android: true
+  # Android masks adaptive icons to its own shape, so the foreground is the
+  # mark scaled into the safe zone on a transparent background.
+  adaptive_icon_background: "#4F46E5"
+  adaptive_icon_foreground: "assets/icon/app_icon_foreground.png"
+  # Android 13 themed icons: tinted by the system from the alpha channel, so
+  # this one is a single-colour silhouette.
+  adaptive_icon_monochrome: "assets/icon/app_icon_monochrome.png"
+  ios: true
+  # iOS rejects icons with an alpha channel.
+  remove_alpha_ios: true
+  web:
+    generate: true
+    image_path: "assets/icon/app_icon.png"
+    background_color: "#4F46E5"
+    theme_color: "#4F46E5"

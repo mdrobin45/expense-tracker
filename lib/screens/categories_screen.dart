@@ -288,13 +288,40 @@ class _CategoryEditorScreenState extends State<_CategoryEditorScreen> {
     return null;
   }
 
-  void _save() {
+  /// Narrowing "Both" to one side drops the category from the other
+  /// picker, and records already filed there fall back to "Other". Say so
+  /// before it happens rather than letting labels change quietly.
+  Future<bool> _confirmKindChange() async {
+    final existing = widget.existing;
+    if (existing == null || existing.kind == _kind) return true;
+    final state = AppScope.read(context);
+    final losing = <String>[];
+    if (existing.kind.allowsExpense && !_kind.allowsExpense) {
+      final n = state.expensesUsingCategory(existing.id);
+      if (n > 0) losing.add('$n ${n == 1 ? 'expense' : 'expenses'}');
+    }
+    if (existing.kind.allowsIncome && !_kind.allowsIncome) {
+      final n = state.incomesUsingCategory(existing.id);
+      if (n > 0) losing.add('$n ${n == 1 ? 'income record' : 'income records'}');
+    }
+    if (losing.isEmpty) return true;
+    return confirmAction(
+      context,
+      title: 'Change where this is used?',
+      message: '${losing.join(' and ')} already use ${existing.name}. '
+          'They will be kept but shown as "Other".',
+      confirmLabel: 'Change',
+    );
+  }
+
+  Future<void> _save() async {
     final name = _name.text.trim();
     final problem = _validate(name);
     if (problem != null) {
       setState(() => _error = problem);
       return;
     }
+    if (!await _confirmKindChange() || !mounted) return;
     Navigator.of(context).pop(_EditorResult(
       name: name,
       iconKey: _iconKey,

@@ -190,6 +190,33 @@ void main() {
       expect(state.expenses.single.category.id, 'other');
     });
 
+    test('counts records per side, so narrowing a kind can be explained', () {
+      final c = addGroceries(kind: CategoryKind.both);
+      state.addExpense(Expense(
+          id: 'e1',
+          title: 'Veg',
+          amountCents: 900,
+          categoryId: c.id,
+          date: DateTime.now()));
+      state.addIncome(Income(
+          id: 'i1',
+          title: 'Refund',
+          amountCents: 500,
+          typeId: c.id,
+          date: DateTime.now()));
+
+      expect(state.expensesUsingCategory(c.id), 1);
+      expect(state.incomesUsingCategory(c.id), 1);
+      expect(state.recordsUsingCategory(c.id), 2);
+
+      // Narrowing to income only drops it from the expense list, and the
+      // expense falls back to Other. The editor warns before this happens.
+      state.updateCustomCategory(c.copyWith(kind: CategoryKind.income));
+      expect(categories.map((x) => x.id), isNot(contains(c.id)));
+      expect(state.expenses.single.category.id, 'other');
+      expect(state.incomes.single.type.id, c.id);
+    });
+
     test('a long name is shortened for filter pills', () {
       final c = state.addCustomCategory(
           name: 'Household maintenance',

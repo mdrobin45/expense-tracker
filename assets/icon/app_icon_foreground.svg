@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <g transform="rotate(-90 512 512)" fill="none" stroke-width="140">
+    <circle cx="512" cy="512" r="300" stroke="#FFFFFF" stroke-dasharray="1333 552"/>
+    <circle cx="512" cy="512" r="300" stroke="#FFC24B" stroke-dasharray="504 1381" stroke-dashoffset="-1357"/>
+  </g>
+  <text x="512" y="512" text-anchor="middle" dominant-baseline="central" font-family="Inter, system-ui, sans-serif" font-size="300" font-weight="700" fill="#FFFFFF">$</text>
+</svg>
