@@ -42,9 +42,33 @@ android/. Settings live under `flutter_launcher_icons:` in `pubspec.yaml`.
 adaptive icon. It fills the canvas: flutter_launcher_icons insets it by 16% for
 the safe zone, so scaling it down here as well would leave the mark too small.
 
-`app_icon_monochrome.svg` is for Android 13 themed icons. The system tints it
-from its alpha channel, so the amber segment would be flattened anyway: it is
-one colour throughout and the two breaks in the ring carry the shape.
+### Variants
+
+| File | Used for | Background |
+|---|---|---|
+| `app_icon.svg` | the icon everywhere by default | indigo |
+| `app_icon_foreground.svg` | Android adaptive foreground | transparent |
+| `app_icon_monochrome.svg` | Android 13 themed icons | transparent |
+| `app_icon_dark.svg` | iOS 18 dark appearance | transparent |
+| `app_icon_tinted.svg` | iOS 18 tinted appearance | transparent |
+| `app_icon_light.svg` | nothing — see below | white |
+
+Android tints the monochrome drawable from its alpha channel, so the amber
+segment would be flattened whatever colour it is: that file is one colour
+throughout and the two breaks in the ring carry the shape. iOS keeps
+luminosity instead, so the tinted file holds the segment as a darker grey.
+
+iOS supplies its own backdrop behind the dark and tinted icons, which is why
+those two are drawn on transparency rather than on a tile. The design's
+segment grey is faintly blue and iOS wants true greyscale, so
+`desaturate_tinted_to_grayscale_ios` flattens it on the way out rather than
+the master being changed.
+
+`app_icon_light.svg` is the light tile from the design and is not wired to
+anything. iOS 18 has three slots — any, dark and tinted — and "any" is what
+light mode shows, so the only way to use the light tile would be to make the
+app's icon white by default instead of indigo. Point `image_path` at it if
+that is ever wanted.
 
 One wart: the generator writes `web/favicon.png` at 16x16, which is soft on a
 retina tab. If the web build is ever shipped, resize it from `app_icon.png`
